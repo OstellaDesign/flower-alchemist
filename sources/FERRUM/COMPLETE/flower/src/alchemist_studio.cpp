@@ -567,10 +567,10 @@ void AlchemistStudio::saveCultivar() {
     const bool ok = result.ok;
 
     /* Briefly flash the phase label to confirm (or report failure of) the save */
-    const QString flash = ok ? QString("SEALED: %1").arg(filename)
-                             : QString("SAVE FAILED: %1").arg(filename);
-    m_phaseLabel->setText(flash);
+    m_phaseLabel->setText(ok ? tr("RECIPE SAVED") : tr("SAVE FAILED"));
+    m_phaseLabel->setToolTip(ok ? filename : QString());
     QTimer::singleShot(1800, this, [this]() {
+        m_phaseLabel->setToolTip(QString());
         setPhase(m_phase);  /* restore last phase label text */
     });
 }
