@@ -47,6 +47,7 @@ static void paintState(QPainter &p, const flower::FlowerState *state, int w, int
             }
         }
     };
+    scan(state->stems);
     scan(state->petals);
     scan(state->secondary);
     if (minX > maxX) { minX = -1; maxX = 1; minY = -1; maxY = 1; }
@@ -92,40 +93,37 @@ static void paintState(QPainter &p, const flower::FlowerState *state, int w, int
     const float secReveal   = subrange(reveal, 0.30f, 0.90f);
     const float scatReveal  = subrange(reveal, 0.60f, 1.00f);
 
-    /* Petal curves */
-    for (const auto &c : state->petals) {
-        if (c.xs.empty()) continue;
-        const size_t n = static_cast<size_t>(petalReveal * static_cast<float>(c.xs.size()));
-        if (n < 2) continue;
-        QPen pen(c.color.isValid() ? c.color : state->recipe.c1);
-        pen.setWidthF(std::max(0.75f, c.strokeWidth));
-        pen.setCapStyle(Qt::RoundCap);
-        pen.setJoinStyle(Qt::RoundJoin);
-        p.setPen(pen);
-        p.setBrush(Qt::NoBrush);
-        QPainterPath path;
-        for (size_t i = 0; i < n; ++i) {
-            if (i == 0) path.moveTo(toX(c.xs[i]), toY(c.ys[i]));
-            else        path.lineTo(toX(c.xs[i]), toY(c.ys[i]));
+    auto drawCurves = [&](const auto &curves, float fraction, const QColor &fallback, float widthFactor) {
+        for (const auto &curve : curves) {
+            const size_t n = static_cast<size_t>(fraction * static_cast<float>(curve.xs.size()));
+            if (n < 2) continue;
+            QPen pen(curve.color.isValid() ? curve.color : fallback);
+            pen.setWidthF(std::max(0.75f, curve.strokeWidth * widthFactor));
+            pen.setCapStyle(Qt::RoundCap);
+            pen.setJoinStyle(Qt::RoundJoin);
+            const bool patterned = curve.segmentColors.size() == curve.xs.size() - 1;
+            auto point = [&](size_t i) { return QPointF(toX(curve.xs[i]), toY(curve.ys[i])); };
+            QPainterPath path(point(0));
+            for (size_t i = 1; i < n; ++i) {
+                if (patterned && curve.segmentColors[i - 1] != pen.color()) {
+                    if (i > 1) {
+                        p.setPen(pen);
+                        p.drawPath(path);
+                        path = QPainterPath(point(i - 1));
+                    }
+                    pen.setColor(curve.segmentColors[i - 1]);
+                }
+                path.lineTo(point(i));
+            }
+            p.setPen(pen);
+            p.drawPath(path);
         }
-        p.drawPath(path);
-    }
+    };
 
-    /* Secondary curves */
-    for (const auto &c : state->secondary) {
-        if (c.xs.empty()) continue;
-        const size_t n = static_cast<size_t>(secReveal * static_cast<float>(c.xs.size()));
-        if (n < 2) continue;
-        QPen pen(c.color.isValid() ? c.color : state->recipe.c2);
-        pen.setWidthF(std::max(0.5f, c.strokeWidth * 0.7f));
-        p.setPen(pen);
-        QPainterPath path;
-        for (size_t i = 0; i < n; ++i) {
-            if (i == 0) path.moveTo(toX(c.xs[i]), toY(c.ys[i]));
-            else        path.lineTo(toX(c.xs[i]), toY(c.ys[i]));
-        }
-        p.drawPath(path);
-    }
+    p.setBrush(Qt::NoBrush);
+    drawCurves(state->stems, subrange(reveal, 0.0f, 0.38f), state->recipe.c1, 1.0f);
+    drawCurves(state->petals, petalReveal, state->recipe.c1, 1.0f);
+    drawCurves(state->secondary, secReveal, state->recipe.c2, 0.7f);
 
     /* Scatter */
     if (!state->scatterX.empty() && scatReveal > 0.0f) {

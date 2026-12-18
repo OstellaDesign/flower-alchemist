@@ -27,6 +27,7 @@ set(FLOWER_SOURCES
     src/alchemist_studio.cpp
     src/flower_canvas.cpp
     src/flower_builder.cpp
+    src/flower_cultivar.cpp
     src/flower_math.cpp
     src/flower_pigment.cpp
     src/flower_inflorescence.cpp
@@ -39,6 +40,11 @@ qt_add_resources(flower flower_icon
     PREFIX "/flower"
     BASE "${ARMISTICE_ICO_DIR}"
     FILES "${ARMISTICE_ICO_DIR}/flower.ico"
+)
+qt_add_resources(flower flower_controls
+    PREFIX "/flower"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    FILES assets/step-up.png assets/step-down.png
 )
 
 target_include_directories(flower PRIVATE
@@ -97,6 +103,7 @@ if(FLOWER_BUILD_TEST)
     add_executable(flower_test
         src/test_genera.cpp
         src/flower_builder.cpp
+        src/flower_cultivar.cpp
         src/flower_math.cpp
         src/flower_pigment.cpp
         src/flower_inflorescence.cpp

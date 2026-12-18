@@ -95,6 +95,9 @@ inline const char* genusName(Genus g) {
  *   aging       : developmental maturity 0.0 (young) -> 1.0 (over-mature)
  *   turgor      : hydration state 0.0 (wilted) -> 1.0 (fully deployed)
  * ======================================================================== */
+enum class BloomLayout { Single, Cluster };
+enum class PigmentStyle { Uniform, Spatial };
+
 struct FlowerRecipe {
     Genus genus     = Genus::ROSA;
     float alpha     = 0.0f;
@@ -110,6 +113,8 @@ struct FlowerRecipe {
     float anomalyRate = 0.03f;
     float aging     = 0.0f;
     float turgor    = 1.0f;
+    BloomLayout layout = BloomLayout::Single;
+    PigmentStyle pigment = PigmentStyle::Spatial;
 
     /* Gielis parameters (Stage B onward): per-family defaults set by the
        generator. Leaving as universal defaults here. */
@@ -130,6 +135,7 @@ struct PetalCurve {
     float strokeWidth = 1.0f;
     float alpha       = 1.0f;
     QColor color;
+    std::vector<QColor> segmentColors;
 };
 
 /* ========================================================================
@@ -138,6 +144,7 @@ struct PetalCurve {
 struct FlowerState {
     FlowerRecipe recipe;
     QString seed;                       /* seed that produced this specimen */
+    std::vector<PetalCurve> stems;        /* branches behind a bloom cluster */
     std::vector<PetalCurve> petals;       /* primary petal curves           */
     std::vector<PetalCurve> secondary;    /* stamens, inner details, etc.   */
     std::vector<float>      scatterX;     /* disc floret positions (Vogel)  */

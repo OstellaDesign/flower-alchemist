@@ -10,6 +10,7 @@
 
 #include <QMainWindow>
 #include <QLabel>
+#include <QDoubleSpinBox>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSlider>
@@ -18,6 +19,7 @@
 #include "armistice/armistice_chrome.h"
 #include "flower_builder.h"
 #include "flower_canvas.h"
+#include "flower_cultivar.h"
 #include "flower_types.h"
 
 class AlchemistStudio : public QMainWindow {
@@ -30,6 +32,10 @@ public:
 #ifdef _WIN32
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
 #endif
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private slots:
     void synthesizeBloom();      /* (Re)start the live build with current seed */
@@ -45,6 +51,8 @@ private:
 
     void setPhase(flower::BuildPhase phase);
     void updateMetaPanel();
+    void showCultivar(const flower::CultivarSettings &settings, bool animate);
+    bool openCultivar(const QString &path);
 
     /* Chrome */
     ArmisticeTitleBar *m_titleBar = nullptr;
@@ -52,6 +60,8 @@ private:
     /* Sidebar controls */
     QLineEdit   *m_seedInput   = nullptr;
     QSlider     *m_agingSlider = nullptr;
+    QDoubleSpinBox *m_anomalyInput = nullptr;
+    QPushButton *m_clusterButton = nullptr;
     QLabel      *m_agingValue  = nullptr;
     QPushButton *m_btnNormal   = nullptr;
     QPushButton *m_btnTurbo    = nullptr;

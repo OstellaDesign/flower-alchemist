@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <utility>
 
 namespace flower {
 
@@ -85,61 +86,148 @@ void FlowerBuilder::setAging(float a) {
     m_anomalyRate = effectiveAnomalyRate(m_aging, 0.03f);
 }
 
-FlowerState FlowerBuilder::build(const QString &seed) {
+FlowerState FlowerBuilder::build(const QString &seed, BloomLayout layout, PigmentStyle pigment) {
     const QByteArray hex = sha256Hex(seed);
     m_hash.seed(hex);
-    const FlowerRecipe recipe = populateRecipe(hex);
+    FlowerRecipe recipe = populateRecipe(hex);
+    recipe.layout = layout;
+    recipe.pigment = pigment;
     FlowerState state = buildFromRecipe(recipe);
     state.seed = seed;
     return state;
 }
 
-/* Post-pass: apply pigment tinting + turgor droop to a generated state.
-   Called from buildFromRecipe after the per-genus generator returns.
-   - Pigment: seeds a Gray-Scott field using the recipe's hashable
-     signature, then tints the main petal curves toward c2 at angular
-     positions where the pigment field is high. Produces streaks,
-     spots, and nectar-guide-like patterns.
-   - Droop: at low turgor (<0.9), pulls all curve points downward by
-     a scale proportional to (1 - turgor). Visually wilts the flower.
-*/
-static void applyPostProcess(FlowerState &s) {
-    const FlowerRecipe &r = s.recipe;
-
-    /* ---- Pigment tinting ---- */
-    if (!s.petals.empty()) {
-        PigmentField pigment;
-        /* Seed combines alpha+mu+eps so distinct cultivars get distinct
-           fields. Small grid + few iterations = cheap. */
-        const uint32_t seedVal = static_cast<uint32_t>(
-            (std::hash<float>{}(r.alpha) * 31u) ^
-            (std::hash<float>{}(r.mu)    * 17u) ^
-            (std::hash<float>{}(r.eps)   * 11u));
-        pigment.seed(seedVal, 64, 120);
-
-        /* Tint main-petal curves: for each segment, recompute color by
-           sampling the pigment field at the segment's angular position.
-           We store tinted colors in a parallel vector so we can reuse
-           the original PetalCurve struct (single color per curve). For
-           simplicity, we tint the WHOLE curve using the average of a few
-           sample angles -- a coarser approach that matches our single-
-           color-per-polyline data model. */
-        for (auto &curve : s.petals) {
-            if (curve.xs.size() < 2) continue;
-            /* Sample pigment at 4 evenly spaced angles */
-            float acc = 0.0f;
-            for (int k = 0; k < 4; ++k) {
-                const float th = (static_cast<float>(k) / 4.0f) * 2.0f * 3.14159265f;
-                acc += pigment.sampleAngular(th);
+static float bloomRadius(const FlowerState &state) {
+    float radiusSquared = 0.01f;
+    for (const auto *curves : {&state.petals, &state.secondary}) {
+        for (const auto &curve : *curves) {
+            for (size_t i = 0; i < curve.xs.size(); ++i) {
+                const float x = curve.xs[i];
+                const float y = curve.ys[i];
+                radiusSquared = std::max(radiusSquared, x * x + y * y);
             }
-            const float t = std::min(1.0f, std::max(0.0f, acc * 0.65f));
-            curve.color = QColor(
-                static_cast<int>(r.c1.red()   * (1.0f - t) + r.c2.red()   * t),
-                static_cast<int>(r.c1.green() * (1.0f - t) + r.c2.green() * t),
-                static_cast<int>(r.c1.blue()  * (1.0f - t) + r.c2.blue()  * t)
-            );
         }
     }
+    return std::sqrt(radiusSquared);
+}
+
+static QColor pigmentColor(const FlowerRecipe &recipe, float mix) {
+    return QColor(
+        static_cast<int>(recipe.c1.red() * (1.0f - mix) + recipe.c2.red() * mix),
+        static_cast<int>(recipe.c1.green() * (1.0f - mix) + recipe.c2.green() * mix),
+        static_cast<int>(recipe.c1.blue() * (1.0f - mix) + recipe.c2.blue() * mix));
+}
+
+static void applyPigment(FlowerState &state) {
+    if (state.petals.empty()) return;
+    const FlowerRecipe &recipe = state.recipe;
+    const uint32_t seed = static_cast<uint32_t>(
+        (std::hash<float>{}(recipe.alpha) * 31u) ^
+        (std::hash<float>{}(recipe.mu) * 17u) ^
+        (std::hash<float>{}(recipe.eps) * 11u));
+    PigmentField field;
+    field.seed(seed, 64, 120);
+
+    if (recipe.pigment == PigmentStyle::Uniform) {
+        float sum = 0.0f;
+        for (int k = 0; k < 4; ++k)
+            sum += field.sampleAngular((static_cast<float>(k) / 4.0f) * 2.0f * PI_F);
+        const QColor color = pigmentColor(recipe, std::clamp(sum * 0.65f, 0.0f, 1.0f));
+        for (auto &curve : state.petals) {
+            if (curve.xs.size() >= 2) curve.color = color;
+        }
+        return;
+    }
+
+    // Sample in specimen coordinates so markings follow the material as it wilts.
+    const float uvScale = 0.46f / bloomRadius(state);
+    constexpr float colorSteps = 24.0f;
+    for (auto &curve : state.petals) {
+        if (curve.xs.size() < 2) continue;
+        curve.segmentColors.reserve(curve.xs.size() - 1);
+        for (size_t i = 1; i < curve.xs.size(); ++i) {
+            const float x = (curve.xs[i - 1] + curve.xs[i]) * 0.5f;
+            const float y = (curve.ys[i - 1] + curve.ys[i]) * 0.5f;
+            const float intensity = field.sampleUV(0.5f + x * uvScale, 0.5f + y * uvScale, true);
+            const float mix = std::clamp(intensity * 4.0f, 0.0f, 1.0f);
+            curve.segmentColors.push_back(pigmentColor(recipe, std::round(mix * colorSteps) / colorSteps));
+        }
+    }
+}
+
+static void arrangeCluster(FlowerState &state) {
+    const float radius = bloomRadius(state);
+    const auto marks = cymoseScatter(1, 3, 1.85f * radius);
+    const FlowerState bloom = state;
+    state.scatterSize.resize(state.scatterX.size(), 4.0f);
+    for (size_t i = 1; i < marks.size(); ++i) {
+        const auto &mark = marks[i];
+        const float c = std::cos(mark.heading) * mark.scale;
+        const float s = std::sin(mark.heading) * mark.scale;
+        auto xAt = [&](float x, float y) { return mark.x + c * x - s * y; };
+        auto yAt = [&](float x, float y) { return mark.y + s * x + c * y; };
+        auto appendCurves = [&](const auto &source, auto &destination) {
+            for (auto curve : source) {
+                for (size_t j = 0; j < curve.xs.size(); ++j) {
+                    const float x = curve.xs[j];
+                    const float y = curve.ys[j];
+                    curve.xs[j] = xAt(x, y);
+                    curve.ys[j] = yAt(x, y);
+                }
+                curve.strokeWidth *= mark.scale;
+                destination.push_back(std::move(curve));
+            }
+        };
+        appendCurves(bloom.petals, state.petals);
+        appendCurves(bloom.secondary, state.secondary);
+        for (size_t j = 0; j < bloom.scatterX.size(); ++j) {
+            state.scatterX.push_back(xAt(bloom.scatterX[j], bloom.scatterY[j]));
+            state.scatterY.push_back(yAt(bloom.scatterX[j], bloom.scatterY[j]));
+            const float size = j < bloom.scatterSize.size() ? bloom.scatterSize[j] : 4.0f;
+            state.scatterSize.push_back(size * mark.scale);
+        }
+        PetalCurve stem;
+        stem.color = state.recipe.c1;
+        stem.color.setAlpha(110);
+        stem.strokeWidth = 1.2f;
+        for (int step = 0; step <= 20; ++step) {
+            const float t = static_cast<float>(step) / 20.0f;
+            const float bend = std::sin(t * PI_F) * 0.14f;
+            stem.xs.push_back(mark.x * t - mark.y * bend);
+            stem.ys.push_back(mark.y * t + mark.x * bend);
+        }
+        state.stems.push_back(std::move(stem));
+    }
+}
+
+FlowerState wiltBloom(const FlowerState &pristine, float aging) {
+    FlowerState state = pristine;
+    state.recipe.aging = aging;
+    state.recipe.turgor = effectiveTurgor(aging);
+    if (state.recipe.turgor >= 0.99f) return state;
+
+    const float wilt = 1.0f - state.recipe.turgor;
+    const float droopStrength = wilt * wilt * 0.55f;
+    const float radialScale = 1.0f - wilt * 0.22f;
+    auto droop = [&](float &x, float &y) {
+        x *= radialScale;
+        y *= radialScale;
+        const float radius = std::sqrt(x * x + y * y);
+        y -= droopStrength * std::pow(radius, 1.35f);
+    };
+    for (auto *curves : {&state.stems, &state.petals, &state.secondary}) {
+        for (auto &curve : *curves) {
+            for (size_t i = 0; i < curve.xs.size(); ++i) droop(curve.xs[i], curve.ys[i]);
+        }
+    }
+    for (size_t i = 0; i < state.scatterX.size(); ++i) droop(state.scatterX[i], state.scatterY[i]);
+    return state;
+}
+
+static void applyPostProcess(FlowerState &s) {
+    const FlowerRecipe &r = s.recipe;
+    applyPigment(s);
+    if (r.layout == BloomLayout::Cluster) arrangeCluster(s);
 
     /* ---- Turgor droop (V.5.2 hierarchical material / wilting) ---- */
     if (r.turgor < 0.99f) {
@@ -163,6 +251,7 @@ static void applyPostProcess(FlowerState &s) {
                 }
             }
         };
+        droop(s.stems);
         droop(s.petals);
         droop(s.secondary);
         for (size_t i = 0; i < s.scatterX.size(); ++i) {
@@ -901,7 +990,7 @@ FlowerState FlowerBuilder::generateIris(const FlowerRecipe &r) const {
     const auto noise = hashNoiseArray(hex, 40, 50);
     constexpr int N_PTS = 600;
 
-    const auto theta = linspace(0.0f, TAU, N_PTS, false);
+    auto theta = linspace(0.0f, TAU, N_PTS, false);
     /* 3 large outer "falls" + 3 small inner "standards" = 6 lobes total
        but with strong size asymmetry between the two whorls. */
     const auto outer = petalLobes(theta, 3, 0.28f, 0.0f);
@@ -912,7 +1001,7 @@ FlowerState FlowerBuilder::generateIris(const FlowerRecipe &r) const {
         rMain[i] = 0.7f + outer[i] * 1.7f + inner[i] * 0.8f;
         rSec [i] = 0.7f + outer[i] * 0.5f + inner[i] * 0.3f;
     }
-    applyPointAnomalies(r, const_cast<std::vector<float>&>(theta), rMain, rSec, 31);
+    applyPointAnomalies(r, theta, rMain, rSec, 31);
 
     s.petals   .push_back(polarToCurve(theta, rMain, r.c1, 1.5f));
     s.secondary.push_back(polarToCurve(theta, rSec,  r.c2, 0.9f));

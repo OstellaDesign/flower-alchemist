@@ -88,14 +88,26 @@ void PigmentField::seed(uint32_t seedVal, int gridSize, int iterations) {
     m_field = std::move(V);
 }
 
-float PigmentField::sampleUV(float u, float v) const {
+float PigmentField::sampleUV(float u, float v, bool interpolate) const {
     if (m_field.empty() || m_grid <= 0) return 0.0f;
     /* Clamp to [0, 1) with toroidal wrap for safety */
     u -= std::floor(u);
     v -= std::floor(v);
-    const int x = std::min(m_grid - 1, std::max(0, static_cast<int>(u * m_grid)));
-    const int y = std::min(m_grid - 1, std::max(0, static_cast<int>(v * m_grid)));
-    return m_field[y * m_grid + x];
+    const float gridX = u * m_grid;
+    const float gridY = v * m_grid;
+    const int x = std::min(m_grid - 1, static_cast<int>(gridX));
+    const int y = std::min(m_grid - 1, static_cast<int>(gridY));
+    const float a = m_field[y * m_grid + x];
+    if (!interpolate) return a;
+
+    const int nx = (x + 1) % m_grid;
+    const int ny = (y + 1) % m_grid;
+    const float dx = gridX - x;
+    const float dy = gridY - y;
+    const float top = a + dx * (m_field[y * m_grid + nx] - a);
+    const float bottomLeft = m_field[ny * m_grid + x];
+    const float bottom = bottomLeft + dx * (m_field[ny * m_grid + nx] - bottomLeft);
+    return top + dy * (bottom - top);
 }
 
 float PigmentField::sampleAngular(float theta) const {

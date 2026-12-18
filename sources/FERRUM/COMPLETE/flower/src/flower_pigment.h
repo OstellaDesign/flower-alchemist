@@ -32,7 +32,7 @@ public:
     float sampleAngular(float theta) const;
 
     /* Sample the field at fractional (u, v) in [0, 1] x [0, 1]. */
-    float sampleUV(float u, float v) const;
+    float sampleUV(float u, float v, bool interpolate = false) const;
 
     /* Modulate a base color by the pigment field at angle theta. A
        higher pigment value pushes toward secondary `accent`, lower

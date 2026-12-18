@@ -25,8 +25,6 @@
 #include <QMessageBox>
 #include "armistice/armistice_paths.h"
 
-#include "flower_anomalia.h"   /* effectiveTurgor */
-
 #include "armistice/armistice_anim.h"
 #include "armistice/armistice_bootstrap.h"
 #include "armistice/armistice_chrome.h"
@@ -38,15 +36,22 @@
 #include <QApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QRegularExpression>
+#include <QShortcut>
+#include <QSignalBlocker>
+#include <QUrl>
 #include <QVBoxLayout>
 
 using Armistice::Palette;
@@ -179,9 +184,46 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
     connect(m_seedInput, &QLineEdit::returnPressed, this, &AlchemistStudio::synthesizeBloom);
     sideLayout->addWidget(m_seedInput);
 
+    auto *recipeOptions = new QHBoxLayout;
+    recipeOptions->setSpacing(columnGap);
+    recipeOptions->addWidget(new ArmisticeSectionLabel(tr("ANOMALIES")));
+    m_anomalyInput = new QDoubleSpinBox;
+    m_anomalyInput->setMinimumHeight(buttonHeight);
+    m_anomalyInput->setRange(0.0, 15.0);
+    m_anomalyInput->setDecimals(2);
+    m_anomalyInput->setSingleStep(1.0);
+    m_anomalyInput->setSpecialValueText(tr("Off"));
+    m_anomalyInput->setSuffix(tr(" %"));
+    m_anomalyInput->setAccessibleName(tr("Synthesis anomaly rate"));
+    m_anomalyInput->setToolTip(tr("Seeded changes to bloom geometry on the next synthesis."));
+    if (!highContrast) {
+        m_anomalyInput->setStyleSheet(QStringLiteral(
+            "QDoubleSpinBox { font-family:'Inter','Segoe UI'; font-size:12px; font-weight:600;"
+            " color:%1; background:%2; border:1px solid %3; border-radius:3px; padding:3px 21px 3px 8px; }"
+            "QDoubleSpinBox:focus { border-color:%4; }"
+            "QDoubleSpinBox QLineEdit { color:%1; background:transparent; border:none; padding:0; }"
+            "QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { width:19px; height:15px;"
+            " subcontrol-origin:border; background:%2; border-left:1px solid %3; }"
+            "QDoubleSpinBox::up-button { subcontrol-position:top right; top:1px; right:1px; }"
+            "QDoubleSpinBox::down-button { subcontrol-position:bottom right; bottom:1px; right:1px; }"
+            "QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover { background:%5; }"
+            "QDoubleSpinBox::up-arrow { image:url(:/flower/step-up.png); width:9px; height:6px; }"
+            "QDoubleSpinBox::down-arrow { image:url(:/flower/step-down.png); width:9px; height:6px; }")
+            .arg(toHex(Palette::PRUINA), toHex(Palette::SERAPH), toHex(Palette::EIGENGRAU),
+                 focus, toHex(Armistice::blend(Palette::SERAPH, identityC1, 0.15))));
+    }
+    recipeOptions->addWidget(m_anomalyInput, 1);
+    sideLayout->addLayout(recipeOptions);
+
     m_btnSynth = makeButton(tr("Synthesize bloom"), tr("Grow the cultivar from this seed (Enter)."), true);
     connect(m_btnSynth, &QPushButton::clicked, this, &AlchemistStudio::synthesizeBloom);
-    sideLayout->addWidget(m_btnSynth);
+    m_clusterButton = makeButton(tr("Cluster"), tr("Grow a branched cluster of this cultivar on the next synthesis."));
+    m_clusterButton->setCheckable(true);
+    auto *synthesisOptions = new QHBoxLayout;
+    synthesisOptions->setSpacing(columnGap);
+    synthesisOptions->addWidget(m_btnSynth, 1);
+    synthesisOptions->addWidget(m_clusterButton);
+    sideLayout->addLayout(synthesisOptions);
 
     /* Speed toggle (NORMAL / TURBO) -- mirrors weaver_studio */
     {
@@ -213,17 +255,14 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
     ageRow->setStyleSheet("background: transparent;");
     auto *ageLayout = new QHBoxLayout(ageRow);
     ageLayout->setContentsMargins(0, 0, 0, 0);
-    ageLayout->setSpacing(12);
+    ageLayout->setSpacing(columnGap);
 
     m_agingSlider = new QSlider(Qt::Horizontal);
     m_agingSlider->setRange(0, 100);
     m_agingSlider->setValue(0);
     m_agingSlider->setAccessibleName("Flower aging");
     m_agingSlider->setToolTip("Age the current bloom without rebuilding its geometry.");
-    if (!highContrast) {
-        m_agingSlider->setStyleSheet(Armistice::sliderCss(Palette::VENENUM)
-            + QStringLiteral("QSlider::handle:horizontal:focus { border-color:%1; }").arg(focus));
-    }
+    m_agingSlider->setStyleSheet(Armistice::sliderCss(Palette::VENENUM));
     connect(m_agingSlider, &QSlider::valueChanged, this, &AlchemistStudio::onAgingChanged);
 
     m_agingValue = new QLabel("YOUNG");
@@ -231,26 +270,26 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
         "font-family: 'Inter', 'Segoe UI'; font-size: 11px; font-weight: 600;"
         "letter-spacing: 1px; color: %1; background: transparent;"
     ).arg(toHex(Palette::VENENUM)));
-    /* Longest state label is OVERWROUGHT (11 chars) at 10px + 2px letter-spacing -- ~112px */
-    m_agingValue->setMinimumWidth(96);
+    m_agingValue->ensurePolished();
+    m_agingValue->setMinimumWidth(m_agingValue->fontMetrics().horizontalAdvance(QStringLiteral("OVERWROUGHT")));
     m_agingValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
     ageLayout->addWidget(m_agingSlider, 1);
     ageLayout->addWidget(m_agingValue);
     sideLayout->addWidget(ageRow);
 
-    /* ----- Genus (big) + Phase (small) on one row ----- */
+    /* Separate the genus and status so their longest labels fit with the scrollbar. */
     {
         QWidget *headerRow = new QWidget;
         headerRow->setStyleSheet("background: transparent;");
-        auto *rowLay = new QHBoxLayout(headerRow);
+        auto *rowLay = new QVBoxLayout(headerRow);
         rowLay->setContentsMargins(0, 6, 0, 0);
-        rowLay->setSpacing(8);
+        rowLay->setSpacing(2);
 
         m_genusLabel = new QLabel("--");
         m_genusLabel->setStyleSheet(QString(
             "font-family: 'Cinzel', 'Georgia', serif; font-size: 17px; font-weight: 700;"
-            "letter-spacing: 3px; color: %1; background: transparent;"
+            "letter-spacing: 2px; color: %1; background: transparent;"
         ).arg(identityC1.name()));
 
         m_phaseLabel = new QLabel("IDLE");
@@ -260,7 +299,7 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
             "letter-spacing: 0.5px; color: %1; background: transparent;"
         ).arg(toHex(Palette::VENENUM)));
 
-        rowLay->addWidget(m_genusLabel, 1);
+        rowLay->addWidget(m_genusLabel);
         rowLay->addWidget(m_phaseLabel);
         sideLayout->addWidget(headerRow);
     }
@@ -293,9 +332,20 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
     exports->addWidget(m_btnSave, 1);
     exports->addWidget(m_btnExport, 1);
     sideLayout->addLayout(exports);
+    auto *openRecipe = makeButton(tr("Open recipe"), tr("Restore a cultivar (Ctrl+O), or drop its JSON onto the canvas."));
+    connect(openRecipe, &QPushButton::clicked, this, [this]() {
+        const QString directory = Armistice::Paths::exportPath(QStringLiteral("CANON/MATERIA/APP/FLOWER/CULTIVARS"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("Open cultivar recipe"), directory,
+                                                        tr("Cultivar recipes (*.json)"));
+        if (!path.isEmpty()) openCultivar(path);
+    });
+    sideLayout->addWidget(openRecipe);
+    auto *openShortcut = new QShortcut(QKeySequence::Open, this);
+    connect(openShortcut, &QShortcut::activated, openRecipe, &QPushButton::click);
 
     /* ---- Canvas ---- */
     m_canvas = new FlowerCanvas;
+    setAcceptDrops(true);
     m_canvas->setBackgroundColor(Palette::STYGIAN);
     contentLayout->addWidget(m_canvas, 1);
 
@@ -313,15 +363,7 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
        build animation manually via SYNTHESIZE / Return.
        Build pristine at aging=0, then let applySliderWilt honor whatever
        slider value is currently set. */
-    m_seedInput->setText("ARMISTICE");
-    m_builder.setAging(0.0f);
-    m_pristineState = m_builder.build("ARMISTICE");
-    m_pristineReady = true;
-    applySliderWilt();
-    m_state.reveal = 1.0f;  /* show finished, no animation */
-    m_canvas->setFlowerState(&m_state);
-    m_genusLabel->setText(flower::genusName(m_state.recipe.genus));
-    setPhase(flower::BuildPhase::COMPLETE);
+    showCultivar({QStringLiteral("ARMISTICE")}, false);
 }
 
 /* =========================================================================
@@ -331,24 +373,30 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
 void AlchemistStudio::synthesizeBloom() {
     QString seed = m_seedInput->text().trimmed();
     if (seed.isEmpty()) seed = "ARMISTICE";
+    flower::CultivarSettings settings;
+    settings.seed = seed;
+    settings.agingPercent = m_agingSlider->value();
+    settings.anomalyRate = static_cast<float>(m_anomalyInput->value() / 100.0);
+    settings.layout = m_clusterButton->isChecked() ? flower::BloomLayout::Cluster : flower::BloomLayout::Single;
+    showCultivar(settings, true);
+}
 
-    /* Always build the pristine at aging=0 so the live wilt slider has
-       an undamaged baseline to transform. Anomalies/turgor are then
-       applied as a post-pass via applySliderWilt. */
-    m_builder.setAging(0.0f);
-    m_pristineState = m_builder.build(seed);
+void AlchemistStudio::showCultivar(const flower::CultivarSettings &settings, bool animate) {
+    m_tickTimer.stop();
+    m_pristineState = flower::synthesizeCultivar(m_builder, settings);
     m_pristineReady = true;
 
-    /* Apply the current slider's wilt onto a fresh copy, then reset
-       reveal to 0 so the bloom animation fires. */
+    const QSignalBlocker blockSlider(m_agingSlider);
+    m_seedInput->setText(settings.seed);
+    m_agingSlider->setValue(settings.agingPercent);
+    m_anomalyInput->setValue(settings.anomalyRate * 100.0);
+    m_clusterButton->setChecked(settings.layout == flower::BloomLayout::Cluster);
     applySliderWilt();
-    m_state.reveal = 0.0f;
+    m_state.reveal = animate ? 0.0f : 1.0f;
     m_canvas->setFlowerState(&m_state);
-
     m_genusLabel->setText(flower::genusName(m_state.recipe.genus));
-    updateMetaPanel();
-    setPhase(flower::BuildPhase::SEEDING);
-    m_tickTimer.start();
+    setPhase(animate ? flower::BuildPhase::SEEDING : flower::BuildPhase::COMPLETE);
+    if (animate) m_tickTimer.start();
 }
 
 /* -------------------------------------------------------------------------
@@ -365,45 +413,16 @@ void AlchemistStudio::synthesizeBloom() {
  * ------------------------------------------------------------------------- */
 void AlchemistStudio::applySliderWilt() {
     if (!m_pristineReady) return;
-    m_state = m_pristineState;
-
-    const float aging = static_cast<float>(m_agingSlider->value()) / 100.0f;
-    const float turgor = flower::effectiveTurgor(aging);
-    m_state.recipe.aging  = aging;
-    m_state.recipe.turgor = turgor;
-
-    if (turgor < 0.99f) {
-        const float wilt          = 1.0f - turgor;
-        const float droopStrength = wilt * wilt * 0.55f;   /* quadratic wilt */
-        const float radialScale   = 1.0f - wilt * 0.22f;   /* shrink toward hub */
-
-        auto droop = [&](std::vector<flower::PetalCurve> &curves) {
-            for (auto &c : curves) {
-                for (size_t i = 0; i < c.xs.size(); ++i) {
-                    c.xs[i] *= radialScale;
-                    c.ys[i] *= radialScale;
-                    const float rFromHub = std::sqrt(c.xs[i] * c.xs[i]
-                                                   + c.ys[i] * c.ys[i]);
-                    /* Tips droop more than bases: nonlinear in r.
-                       rFromHub^1.35 gives subtle but natural acceleration. */
-                    const float tipGain = std::pow(rFromHub, 1.35f);
-                    c.ys[i] -= droopStrength * tipGain;
-                }
-            }
-        };
-        droop(m_state.petals);
-        droop(m_state.secondary);
-
-        for (size_t i = 0; i < m_state.scatterX.size(); ++i) {
-            m_state.scatterX[i] *= radialScale;
-            m_state.scatterY[i] *= radialScale;
-            const float rFromHub = std::sqrt(m_state.scatterX[i] * m_state.scatterX[i]
-                                            + m_state.scatterY[i] * m_state.scatterY[i]);
-            const float tipGain = std::pow(rFromHub, 1.35f);
-            m_state.scatterY[i] -= droopStrength * tipGain;
-        }
-    }
-
+    const int value = m_agingSlider->value();
+    QString label;
+    if      (value <  15) label = "YOUNG";
+    else if (value <  40) label = "FRESH";
+    else if (value <  65) label = "MATURE";
+    else if (value <  85) label = "WILTING";
+    else                 label = "OVERWROUGHT";
+    m_agingValue->setText(label);
+    const float aging = static_cast<float>(value) / 100.0f;
+    m_state = flower::wiltBloom(m_pristineState, aging);
     updateMetaPanel();
 }
 
@@ -439,15 +458,7 @@ void AlchemistStudio::setPhase(flower::BuildPhase phase) {
     ).arg(toHex(color)));
 }
 
-void AlchemistStudio::onAgingChanged(int value) {
-    QString label;
-    if      (value <  15) label = "YOUNG";
-    else if (value <  40) label = "FRESH";
-    else if (value <  65) label = "MATURE";
-    else if (value <  85) label = "WILTING";
-    else                  label = "OVERWROUGHT";
-    m_agingValue->setText(label);
-
+void AlchemistStudio::onAgingChanged(int) {
     /* Live wilt effect: no rebuild, no animation. The flower droops as
        the slider drags -- the geometry is transformed directly from the
        pristine cached state. */
@@ -530,27 +541,8 @@ void AlchemistStudio::saveCultivar() {
     if (outDir.isEmpty()) { QMessageBox::warning(this, "Export unavailable", "No writable export directory is available. Check user-profile permissions."); return; }
     QDir().mkpath(outDir);
 
-    /* Recipe JSON -- everything required to regenerate the exact flower. */
-    QJsonObject obj;
-    obj["seed"]        = seed;
-    obj["genus"]       = flower::genusName(m_state.recipe.genus);
-    obj["genus_index"] = static_cast<int>(m_state.recipe.genus);
-    obj["alpha"]       = m_state.recipe.alpha;
-    obj["mu"]          = m_state.recipe.mu;
-    obj["eps"]         = m_state.recipe.eps;
-    obj["petals"]      = m_state.recipe.petals;
-    obj["layers"]      = m_state.recipe.layers;
-    obj["twist"]       = m_state.recipe.twist;
-    obj["flare"]       = m_state.recipe.flare;
-    obj["strain"]      = m_state.recipe.strain;
-    obj["aging"]       = m_state.recipe.aging;
-    obj["turgor"]      = m_state.recipe.turgor;
-    obj["anomalyRate"] = m_state.recipe.anomalyRate;
-    obj["c1_hex"]      = m_state.recipe.c1.name();
-    obj["c2_hex"]      = m_state.recipe.c2.name();
-    obj["timestamp"]   = stamp;
-    obj["identity"]    = IDENTITY_LAT;
-    obj["version"]     = 1;
+    QJsonObject obj = flower::cultivarJson(m_state);
+    obj["timestamp"] = stamp;
 
     const QString filename = QString("CULTIVAR_%1_%2_%3.json")
         .arg(seed.toUpper().replace(QRegularExpression("[^A-Z0-9_-]"), "_"))
@@ -573,6 +565,40 @@ void AlchemistStudio::saveCultivar() {
         m_phaseLabel->setToolTip(QString());
         setPhase(m_phase);  /* restore last phase label text */
     });
+}
+
+static QString droppedRecipe(const QMimeData &mime) {
+    const auto urls = mime.urls();
+    if (urls.size() != 1 || !urls.front().isLocalFile()) return {};
+    const QString file = urls.front().toLocalFile();
+    return file.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive) ? file : QString();
+}
+
+void AlchemistStudio::dragEnterEvent(QDragEnterEvent *event) {
+    if (!droppedRecipe(*event->mimeData()).isEmpty()) event->acceptProposedAction();
+}
+
+void AlchemistStudio::dropEvent(QDropEvent *event) {
+    const QString path = droppedRecipe(*event->mimeData());
+    if (!path.isEmpty() && openCultivar(path)) event->acceptProposedAction();
+}
+
+bool AlchemistStudio::openCultivar(const QString &path) {
+    QFile file(path);
+    constexpr qint64 maxRecipeBytes = 64 * 1024;
+    if (QFileInfo(file).isFile() && file.open(QIODevice::ReadOnly)) {
+        const QByteArray bytes = file.read(maxRecipeBytes + 1);
+        if (bytes.size() <= maxRecipeBytes) {
+            const auto settings = flower::readCultivar(QJsonDocument::fromJson(bytes).object());
+            if (settings) {
+                showCultivar(*settings, false);
+                return true;
+            }
+        }
+    }
+    m_phaseLabel->setText(tr("RECIPE INVALID"));
+    QTimer::singleShot(1800, this, [this]() { setPhase(m_phase); });
+    return false;
 }
 
 /* =========================================================================

@@ -26,13 +26,14 @@ public:
     /* Build a flower from a text seed (user input). Uses the canonical
        Hash Diviner to derive genus byte and Hermetic coordinates, then
        dispatches to the per-genus generator. */
-    FlowerState build(const QString &seed);
+    FlowerState build(const QString &seed,
+                      BloomLayout layout = BloomLayout::Single,
+                      PigmentStyle pigment = PigmentStyle::Spatial);
 
     /* Build a flower with an explicit recipe (for batch smoke tests). */
     FlowerState buildFromRecipe(const FlowerRecipe &recipe);
 
-    /* Set the anomaly rate for the next build (live UI slider). Range
-       [0.0, 0.15]; default 0.03 matches the synthesis baseline. */
+    /* Set the seeded anomaly rate for the next build, independently of wilt. */
     void setAnomalyRate(float rate) { m_anomalyRate = rate; }
     float anomalyRate() const       { return m_anomalyRate; }
 
@@ -88,5 +89,7 @@ public:
     void  setAging(float a);
     float aging() const { return m_aging; }
 };
+
+FlowerState wiltBloom(const FlowerState &pristine, float aging);
 
 } /* namespace flower */

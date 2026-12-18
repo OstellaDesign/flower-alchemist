@@ -22,6 +22,9 @@
 #include <memory>
 
 #include "flower_builder.h"
+#include "flower_cultivar.h"
+
+#include <QJsonDocument>
 #include "flower_types.h"
 
 using namespace flower;
@@ -196,6 +199,61 @@ static bool seedProvenanceRegression() {
     return ok;
 }
 
+static bool cultivarRoundTrip() {
+    auto sameCurves = [](const auto &before, const auto &after) {
+        if (before.size() != after.size()) return false;
+        for (size_t i = 0; i < before.size(); ++i) {
+            if (before[i].xs != after[i].xs || before[i].ys != after[i].ys
+                || before[i].color != after[i].color || before[i].segmentColors != after[i].segmentColors
+                || before[i].strokeWidth != after[i].strokeWidth) return false;
+        }
+        return true;
+    };
+    FlowerBuilder builder;
+    for (const auto genus : {Genus::ASTERACEAE, Genus::SALVIA}) {
+        CultivarSettings settings{findSeedForGenus(genus), 87, 0.03f, BloomLayout::Cluster};
+        const auto pristine = synthesizeCultivar(builder, settings);
+        const auto shown = wiltBloom(pristine, 0.87f);
+        settings.layout = BloomLayout::Single;
+        const auto single = synthesizeCultivar(builder, settings);
+        if (pristine.stems.size() != 3 || pristine.petals.size() != 4 * single.petals.size()
+            || sameCurves(pristine.stems, shown.stems) || shown.scatterX.size() != shown.scatterSize.size())
+            return false;
+
+        const auto serialized = QJsonDocument(cultivarJson(shown)).toJson();
+        const auto restoredSettings = readCultivar(QJsonDocument::fromJson(serialized).object());
+        if (!restoredSettings) return false;
+        const auto restored = wiltBloom(synthesizeCultivar(builder, *restoredSettings),
+                                      static_cast<float>(restoredSettings->agingPercent) / 100.0f);
+        if (cultivarJson(restored) != cultivarJson(shown) || !sameCurves(shown.petals, restored.petals)
+            || !sameCurves(shown.secondary, restored.secondary) || !sameCurves(shown.stems, restored.stems)
+            || shown.scatterX != restored.scatterX || shown.scatterY != restored.scatterY
+            || shown.scatterSize != restored.scatterSize) return false;
+    }
+
+    CultivarSettings iris{findSeedForGenus(Genus::IRIS)};
+    const auto original = synthesizeCultivar(builder, iris);
+    iris.anomalyRate = 0.15f;
+    const auto anomalous = synthesizeCultivar(builder, iris);
+    if (sameCurves(original.petals, anomalous.petals)
+        || !sameCurves(anomalous.petals, synthesizeCultivar(builder, iris).petals)) return false;
+    const auto &ink = original.petals.front().segmentColors;
+    if (ink.size() + 1 != original.petals.front().xs.size()
+        || std::all_of(ink.begin(), ink.end(), [&](const QColor &color) { return color == ink.front(); })) return false;
+    if (wiltBloom(original, 0.87f).petals.front().segmentColors != ink) return false;
+
+    auto legacyJson = cultivarJson(wiltBloom(original, 0.87f));
+    legacyJson["version"] = 1;
+    legacyJson.remove("layout");
+    legacyJson.remove("pigment");
+    const auto legacy = readCultivar(legacyJson);
+    if (!legacy || legacy->layout != BloomLayout::Single || legacy->pigment != PigmentStyle::Uniform
+        || legacy->agingPercent != 87 || !synthesizeCultivar(builder, *legacy).petals.front().segmentColors.empty())
+        return false;
+    legacyJson["version"] = 3;
+    return !readCultivar(legacyJson);
+}
+
 int main(int argc, char *argv[]) {
     /* The canonical CTest is geometry-only. Constructing QApplication in
      * that path can block behind a platform-plugin error dialog on a clean
@@ -279,8 +337,11 @@ int main(int argc, char *argv[]) {
     }
 
     if (seedProvenanceRegression()) ++passed; else ++failed;
+    const bool replayOk = cultivarRoundTrip();
+    std::printf("CULTIVAR_REPLAY: %s\n", replayOk ? "PASS" : "FAIL");
+    if (replayOk) ++passed; else ++failed;
 
-    printf("\n=== RESULTS: %d / %d PASSED ===\n", passed, N + 1);
+    printf("\n=== RESULTS: %d / %d PASSED ===\n", passed, N + 2);
     if (failed > 0) printf("    %d FAILED\n", failed);
 
     return (failed > 0) ? 1 : 0;
