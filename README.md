@@ -2,9 +2,9 @@
 
 Flower Alchemist grows a botanical illustration from a word. Its **20 procedural flower forms** have different petal arrangements, symmetries, and silhouettes, from fringed Dianthus and sunflower disks to irises with threefold symmetry. Grow one bloom or a branched cluster, adjust seeded variation and aging, then save the cultivar recipe or export the artwork as a PNG.
 
-![Flower Alchemist with a cyan Dianthus bloom beside the seed, synthesis, and aging controls](docs/images/flower-alchemist-studio.png)
+![Four aged Chrysanthemum blooms branch across the Flower Alchemist canvas beside the seed, Anomalies, Aging, and recipe controls](docs/images/flower-alchemist-cluster.png)
 
-*The starting Dianthus cultivar in the v0.1.0 studio.*
+*An aged Chrysanthemum cluster reopened from a saved recipe in v0.1.1.*
 
 ## Use Flower Alchemist
 
