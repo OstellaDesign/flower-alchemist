@@ -31,3 +31,7 @@ ctest --test-dir build/onefile --output-on-failure --no-tests=error
 ```
 
 The static build produces `build/onefile/flower.exe`. The EXTERNAL profile uses the included UI resources. The geometry test exercises flower generation from seed text across the genus set and runs without a display.
+
+## Desktop fonts and testing
+
+The executable includes Inter, Cinzel Bold and JetBrains Mono Regular. Their SIL Open Font License notices are in [the font directory](sources/FERRUM/CORE/resources/fonts). The Windows icon is embedded in the executable. Keep `ARMISTICE_QA_HOOKS=OFF` for distribution. Local developers can enable it for automated captures and interaction tests.

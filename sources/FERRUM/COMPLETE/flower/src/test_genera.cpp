@@ -132,7 +132,7 @@ static QImage renderFlowerToImage(const FlowerState &state, Genus g) {
     p.setFont(QFont("Inter", 11, QFont::Bold));
     p.drawText(12, 22, QString("[%1] %2").arg(gi, 2, 10, QChar('0'))
                                           .arg(genusName(g)));
-    p.setFont(QFont("JetBrains Mono", 8));
+    p.setFont(QFont(QStringList{QStringLiteral("JetBrains Mono"), QStringLiteral("Consolas")}, 8));
     p.setPen(QColor(140, 140, 140));
     p.drawText(12, 38,
                QString("petals=%1  layers=%2  alpha=%3  mu=%4  eps=%5")
