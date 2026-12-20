@@ -8,7 +8,7 @@ Flower Alchemist grows a botanical illustration from a word. Its **20 procedural
 
 ## Use Flower Alchemist
 
-[Download Flower Alchemist for Windows x64](https://github.com/OstellaDesign/flower-alchemist/releases/tag/v0.1.4). Open the unsigned `flower.exe` from a writable folder. Press **1** on the launcher to enter the studio.
+[Download Flower Alchemist for Windows x64](https://github.com/OstellaDesign/flower-alchemist/releases/tag/v0.1.5). Open the unsigned `flower.exe` from a writable folder. Press **1** on the launcher to enter the studio.
 
 - Type a seed and press **Enter** or select **Synthesize bloom**. Choose **Normal** or **Turbo** to change the animation speed.
 - Set **Anomalies** to change how much seed-driven variation the next synthesis adds. Enable **Cluster** to grow a branched group of the same cultivar.

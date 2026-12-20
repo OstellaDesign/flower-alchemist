@@ -58,14 +58,8 @@ int main(int argc, char *argv[]) {
     app.setStyleSheet(Armistice::mundaneCss());
     Armistice::Logger::init("FLOWER");
 
-    auto *launcher = new AlchymistaLauncher;
-
-    QObject::connect(launcher, &ArmisticeLauncher::launched,
-                     [](const QString &) {
-        auto *studio = new AlchemistStudio;
-        studio->show();
+    AlchymistaLauncher launcher;
+    return Armistice::runApp(launcher, [](const QString&) {
+        return new AlchemistStudio;
     });
-
-    launcher->show();
-    return app.exec();
 }

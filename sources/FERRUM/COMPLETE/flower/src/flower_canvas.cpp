@@ -1,4 +1,4 @@
-#include <QSaveFile>
+#include "armistice/armistice_png.h"
 /*
  * flower_canvas.cpp -- QPainter rendering for FlowerState.
  *
@@ -160,6 +160,5 @@ bool FlowerCanvas::exportPng(const QString &path) const {
     p.setRenderHint(QPainter::Antialiasing, true);
     paintState(p, m_state, 1024, 1024, m_bg);
     p.end();
-    QSaveFile file(path);
-    return file.open(QIODevice::WriteOnly) && image.save(&file, "PNG") && file.commit();
+    return Armistice::savePngAtomic(image, path);
 }

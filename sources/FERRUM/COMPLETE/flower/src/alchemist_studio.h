@@ -88,5 +88,4 @@ private:
 
     /* Esc double-tap */
     int    m_escCount    = 0;
-    qint64 m_lastEscTime = 0;
 };

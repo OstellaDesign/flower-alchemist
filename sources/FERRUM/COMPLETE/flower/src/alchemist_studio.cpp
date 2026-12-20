@@ -21,8 +21,10 @@
  * AUTHOR: Star Seeker
  */
 
+#include "armistice/armistice_dialog.h"
+#include "armistice/armistice_ui_state.h"
+#include "armistice/armistice_export_notice.h"
 #include "alchemist_studio.h"
-#include <QMessageBox>
 #include "armistice/armistice_paths.h"
 
 #include "armistice/armistice_anim.h"
@@ -74,7 +76,7 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
 {
     setWindowTitle("FLOWER ALCHEMIST // The Alchymista");
     applyWindowPreset(this, WindowPreset::Canvas);
-    armisticeFramelessSetup(this);
+    armisticeFramelessSetup(this, WindowKey::CloseX | WindowKey::Maximize);
     setStatusBar(nullptr);
     setAttribute(Qt::WA_TranslucentBackground, false);
 
@@ -88,16 +90,6 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
     m_titleBar = new ArmisticeTitleBar(this, "FLOWER ALCHEMIST", IDENTITY_LAT);
     rootLayout->addWidget(m_titleBar);
 
-    connect(m_titleBar, &ArmisticeTitleBar::minimizeClicked, this, [this]() {
-        ArmisticeAnim::minimize(this);
-    });
-    connect(m_titleBar, &ArmisticeTitleBar::maximizeClicked, this, [this]() {
-        if (isMaximized()) ArmisticeAnim::unmaximize(this);
-        else               ArmisticeAnim::maximize(this);
-    });
-    connect(m_titleBar, &ArmisticeTitleBar::closeClicked, this, [this]() {
-        ArmisticeAnim::closeFade(this);   // fade-to-void, mirror of minimize
-    });
 
     /* ---- Content row: sidebar + canvas ---- */
     QWidget *content = new QWidget;
@@ -130,28 +122,13 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
 
     constexpr int buttonHeight = 34;
     constexpr int columnGap = 8;
-    const QColor primarySurface = Armistice::blend(Palette::SERAPH, identityC1, 0.14);
-    const QString selectionEdge = toHex(Armistice::blend(Palette::SERAPH, identityC1, 0.44));
     const auto makeButton = [&](const QString& label, const QString& hint, bool primary = false) {
         auto* button = new QPushButton(label);
         button->setMinimumHeight(buttonHeight);
         button->setCursor(Qt::PointingHandCursor);
         button->setToolTip(hint);
         if (!highContrast) {
-            const QColor surface = primary ? primarySurface : Palette::SERAPH;
-            button->setStyleSheet(QStringLiteral(
-                "QPushButton { font-family:'Inter','Segoe UI'; font-size:12px; font-weight:%1; letter-spacing:0.25px;"
-                " color:%2; background:%3; border:1px solid %4; border-radius:3px; padding:5px 10px; }"
-                "QPushButton:hover { background:%5; }"
-                "QPushButton:checked { color:%6; border-color:%7; }"
-                "QPushButton:pressed { background:%8; }"
-                "QPushButton:focus { border-color:%9; }")
-                .arg(primary ? QStringLiteral("700") : QStringLiteral("600"),
-                     toHex(Palette::PRUINA), toHex(surface),
-                     primary ? selectionEdge : toHex(Palette::EIGENGRAU),
-                     toHex(Armistice::blend(surface, identityC1, 0.10)),
-                     toHex(identityC1), selectionEdge,
-                     toHex(Armistice::blend(surface, identityC1, 0.19)), focus));
+            button->setStyleSheet(Armistice::segmentedButtonCss(identityC1, focus, primary));
         }
         return button;
     };
@@ -294,10 +271,7 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
 
         m_phaseLabel = new QLabel("IDLE");
         m_phaseLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        m_phaseLabel->setStyleSheet(QString(
-            "font-family: 'Inter', 'Segoe UI'; font-size: 11px; font-weight: 600;"
-            "letter-spacing: 0.5px; color: %1; background: transparent;"
-        ).arg(toHex(Palette::VENENUM)));
+        Armistice::ArmisticeStatusBar::setPhaseColor(m_phaseLabel, Palette::VENENUM, 600, 0.5);
 
         rowLay->addWidget(m_genusLabel);
         rowLay->addWidget(m_phaseLabel);
@@ -452,10 +426,7 @@ void AlchemistStudio::setPhase(flower::BuildPhase phase) {
     const QColor color = (phase == flower::BuildPhase::COMPLETE)
                          ? Palette::OPHANIM
                          : Palette::VENENUM;
-    m_phaseLabel->setStyleSheet(QString(
-        "font-family: 'Inter', 'Segoe UI'; font-size: 11px; font-weight: 700;"
-        "letter-spacing: 2px; color: %1; background: transparent;"
-    ).arg(toHex(color)));
+    Armistice::ArmisticeStatusBar::setPhaseColor(m_phaseLabel, color);
 }
 
 void AlchemistStudio::onAgingChanged(int) {
@@ -505,10 +476,11 @@ void AlchemistStudio::updateMetaPanel() {
 
 void AlchemistStudio::exportPng() {
     const QString seed = m_state.seed;  // Name the displayed specimen, not pending input.
-    const QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
-    const QString defaultName = QString("FLOWER_%1_%2.png").arg(seed.toUpper()).arg(stamp);
-    const QString outDir = Armistice::Paths::exportPath(QStringLiteral("CANON/MATERIA/APP/FLOWER"));
-    if (outDir.isEmpty()) { QMessageBox::warning(this, "Export unavailable", "No writable export directory is available. Check user-profile permissions."); return; }
+    const Armistice::UiState ui(QStringLiteral("flower"));
+    const QString defaultName = Armistice::exportPngName(QStringLiteral("FLOWER"), seed.toUpper());
+    const QString outDir = ui.exportFolder(
+        Armistice::Paths::exportPath(QStringLiteral("CANON/MATERIA/APP/FLOWER")));
+    if (outDir.isEmpty()) { Armistice::warning(this, "Export unavailable", "No writable export directory is available. Check user-profile permissions."); return; }
     QDir().mkpath(outDir);
 
     QString path = QFileDialog::getSaveFileName(this,
@@ -526,6 +498,10 @@ void AlchemistStudio::exportPng() {
     m_state.reveal = priorReveal;
     m_canvas->setFlowerState(&m_state);
 
+    if (ok) {
+        ui.rememberExport(path);
+        Armistice::showExportNotice(this, path);
+    }
     if (!ok) {
         m_phaseLabel->setText("EXPORT FAILED");
         QTimer::singleShot(1800, this, [this]() {
@@ -538,7 +514,7 @@ void AlchemistStudio::saveCultivar() {
     const QString seed = m_state.seed;  // Name the displayed specimen, not pending input.
     const QString stamp = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
     const QString outDir = Armistice::Paths::exportPath(QStringLiteral("CANON/MATERIA/APP/FLOWER/CULTIVARS"));
-    if (outDir.isEmpty()) { QMessageBox::warning(this, "Export unavailable", "No writable export directory is available. Check user-profile permissions."); return; }
+    if (outDir.isEmpty()) { Armistice::warning(this, "Export unavailable", "No writable export directory is available. Check user-profile permissions."); return; }
     QDir().mkpath(outDir);
 
     QJsonObject obj = flower::cultivarJson(m_state);
@@ -617,17 +593,7 @@ void AlchemistStudio::keyPressEvent(QKeyEvent *event) {
             setPhase(flower::BuildPhase::COMPLETE);
             return;
         }
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        if (now - m_lastEscTime < 500) { close(); return; }
-        m_lastEscTime = now;
-        return;
-    }
-    if (k == Qt::Key_X && !(event->modifiers() & Qt::ControlModifier)
-                       && !m_seedInput->hasFocus()) {
-        close(); return;
-    }
-    if (k == Qt::Key_F || k == Qt::Key_F11) {
-        handleStandardKeys(this, event);  // Shared frameless maximize/restore behavior.
+        Armistice::confirmEscape(this, event);
         return;
     }
     if ((k == Qt::Key_Return || k == Qt::Key_Enter) && !m_seedInput->hasFocus()) {
