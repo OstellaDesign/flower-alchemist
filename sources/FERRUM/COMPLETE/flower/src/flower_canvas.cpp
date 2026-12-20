@@ -1,3 +1,4 @@
+#include <QSaveFile>
 /*
  * flower_canvas.cpp -- QPainter rendering for FlowerState.
  *
@@ -149,11 +150,16 @@ void FlowerCanvas::paintEvent(QPaintEvent *ev) {
 }
 
 bool FlowerCanvas::exportPng(const QString &path) const {
-    QPixmap pix(size());
-    pix.fill(m_bg);
-    QPainter p(&pix);
+    if (!m_state) return false;
+    // Use a fixed logical canvas so strokes and scatter scale with the bloom.
+    QImage image(3072, 3072, QImage::Format_RGB32);
+    if (image.isNull()) return false;
+    image.fill(m_bg);
+    QPainter p(&image);
+    p.scale(3, 3);
     p.setRenderHint(QPainter::Antialiasing, true);
-    paintState(p, m_state, width(), height(), m_bg);
+    paintState(p, m_state, 1024, 1024, m_bg);
     p.end();
-    return pix.save(path, "PNG");
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && image.save(&file, "PNG") && file.commit();
 }

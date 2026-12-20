@@ -8,12 +8,12 @@ Flower Alchemist grows a botanical illustration from a word. Its **20 procedural
 
 ## Use Flower Alchemist
 
-[Download Flower Alchemist for Windows x64](https://github.com/OstellaDesign/flower-alchemist/releases/tag/v0.1.2). Open the unsigned `flower.exe` from a writable folder. Press **1** on the launcher to enter the studio.
+[Download Flower Alchemist for Windows x64](https://github.com/OstellaDesign/flower-alchemist/releases/tag/v0.1.3). Open the unsigned `flower.exe` from a writable folder. Press **1** on the launcher to enter the studio.
 
 - Type a seed and press **Enter** or select **Synthesize bloom**. Choose **Normal** or **Turbo** to change the animation speed.
 - Set **Anomalies** to change how much seed-driven variation the next synthesis adds. Enable **Cluster** to grow a branched group of the same cultivar.
 - Move **Aging** to change the current bloom. Expand **Cultivar details** to inspect the generated parameters.
-- Use **Save recipe** or **Ctrl+S** to record the displayed cultivar as JSON. Use **Open recipe**, **Ctrl+O**, or drop a recipe on the canvas to restore it. Use **Export PNG** or **Ctrl+E** to choose where to save an image.
+- Use **Save recipe** or **Ctrl+S** to record the displayed cultivar as JSON. Use **Open recipe**, **Ctrl+O**, or drop a recipe on the canvas to restore it. Use **Export PNG** or **Ctrl+E** to choose where to save a 3072 × 3072 image.
 
 New recipes record the seed, aging, anomaly rate, layout, and pigment mode. Recipes from v0.1.0 still open as single blooms with uniform pigment.
 

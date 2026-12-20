@@ -325,7 +325,7 @@ AlchemistStudio::AlchemistStudio(QWidget *parent)
     /* Keep recipe export and image export paired at the foot of the rail. */
     m_btnSave = makeButton(tr("Save recipe"), tr("Save the recipe for regenerating this cultivar (Ctrl+S)."));
     connect(m_btnSave, &QPushButton::clicked, this, &AlchemistStudio::saveCultivar);
-    m_btnExport = makeButton(tr("Export PNG"), tr("Export an image of this bloom (Ctrl+E)."));
+    m_btnExport = makeButton(tr("Export PNG"), tr("Export this bloom as a 3072 × 3072 PNG (Ctrl+E)."));
     connect(m_btnExport, &QPushButton::clicked, this, &AlchemistStudio::exportPng);
     auto* exports = new QHBoxLayout;
     exports->setSpacing(columnGap);
@@ -512,7 +512,7 @@ void AlchemistStudio::exportPng() {
     QDir().mkpath(outDir);
 
     QString path = QFileDialog::getSaveFileName(this,
-        "Secure PNG", outDir + "/" + defaultName, "PNG Image (*.png)");
+        "Export PNG", outDir + "/" + defaultName, "PNG Image (*.png)");
     if (path.isEmpty()) return;
 
     /* Temporarily force reveal=1.0 for export so the exported PNG is fully
@@ -609,6 +609,14 @@ void AlchemistStudio::keyPressEvent(QKeyEvent *event) {
     const int k = event->key();
 
     if (k == Qt::Key_Escape) {
+        if (event->isAutoRepeat()) return;
+        if (m_tickTimer.isActive()) {
+            m_tickTimer.stop();
+            m_state.reveal = 1.0f;
+            m_canvas->setFlowerState(&m_state);
+            setPhase(flower::BuildPhase::COMPLETE);
+            return;
+        }
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (now - m_lastEscTime < 500) { close(); return; }
         m_lastEscTime = now;
