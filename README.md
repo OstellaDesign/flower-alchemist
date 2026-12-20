@@ -2,9 +2,11 @@
 
 Flower Alchemist grows a botanical illustration from a word. Its **20 procedural flower forms** have different petal arrangements, symmetries, and silhouettes, from fringed Dianthus and sunflower disks to irises with threefold symmetry. Grow one bloom or a branched cluster, adjust seeded variation and aging, then save the cultivar recipe or export the artwork as a PNG.
 
-![Four aged Chrysanthemum blooms branch across the Flower Alchemist canvas beside the seed, Anomalies, Aging, and recipe controls](docs/images/flower-alchemist-cluster.png)
+[Watch Flower Alchemist in action](https://ostella.design/applications/flower/)
 
-*An aged Chrysanthemum cluster reopened from a saved recipe in v0.1.1.*
+![Four red Nymphaea blooms grown from the word Eclipse with Cluster enabled and cultivar details expanded](docs/images/flower-alchemist-cluster.png)
+
+*Turn on **Cluster** to grow four blooms from the same seed.*
 
 ## Use Flower Alchemist
 
@@ -19,9 +21,9 @@ New recipes record the seed, aging, anomaly rate, layout, and pigment mode. Reci
 
 The app renders locally. Portable settings and default export folders live beside the executable.
 
-![An aged purple iris in Turbo mode beside the Recipe Saved confirmation](docs/images/flower-alchemist-recipe.png)
+![The Eclipse cluster with curved stems and drooping blooms near the upper end of the Aging slider](docs/images/flower-alchemist-recipe.png)
 
-*An aged iris with its cultivar recipe saved in v0.1.0.*
+*The same cluster after moving **Aging** toward Overwrought. The recipe keeps the seed and settings together.*
 
 ## The math behind the blooms
 
