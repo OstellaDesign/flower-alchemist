@@ -1,6 +1,10 @@
-# Flower Alchemist
+<a href="https://github.com/OstellaDesign/OstellaDesign/blob/main/gradus/alchymista.md"><img src="https://raw.githubusercontent.com/OstellaDesign/OstellaDesign/main/assets/gradus/alchymista.png" width="72" height="72" alt="ALCHYMISTA · The Alchemist" align="right"></a>
+
+# FLOWER ALCHEMIST
 
 Flower Alchemist grows a botanical illustration from a word. Its **20 procedural flower forms** have different petal arrangements, symmetries, and silhouettes, from fringed Dianthus and sunflower disks to irises with threefold symmetry. Grow one bloom or a branched cluster, adjust seeded variation and aging, then save the cultivar recipe or export the artwork as a PNG.
+
+**[Download Flower Alchemist for Windows x64](https://github.com/OstellaDesign/flower-alchemist/releases/latest/download/flower.exe)** · [Release notes, source, and checksums](https://github.com/OstellaDesign/flower-alchemist/releases/latest)
 
 [Watch Flower Alchemist in action](https://ostella.design/applications/flower/)
 
@@ -8,9 +12,11 @@ Flower Alchemist grows a botanical illustration from a word. Its **20 procedural
 
 *Turn on **Cluster** to grow four blooms from the same seed.*
 
-## Use Flower Alchemist
+## Run on Windows
 
-[Download Flower Alchemist for Windows x64](https://github.com/OstellaDesign/flower-alchemist/releases/tag/v0.1.6). Open the unsigned `flower.exe` from a writable folder. Press **1** on the launcher to enter the studio.
+Save `flower.exe` in a writable folder and open it. Press **1** on the launcher to enter the studio.
+
+The executable is unsigned. To check your download, run `Get-FileHash .\flower.exe -Algorithm SHA256` in PowerShell from the download folder and compare the result with [SHA256SUMS.txt](https://github.com/OstellaDesign/flower-alchemist/releases/latest/download/SHA256SUMS.txt).
 
 - Type a seed and press **Enter** or select **Synthesize bloom**. Choose **Normal** or **Turbo** to change the animation speed.
 - Set **Anomalies** to change how much seed-driven variation the next synthesis adds. Enable **Cluster** to grow a branched group of the same cultivar.
@@ -37,10 +43,10 @@ See the [Windows build guide](build.md) for static Qt, the portable configuratio
 
 ## Gradus identity
 
-**ALCHYMISTA · The Alchemist.** Flower Alchemist belongs here because it transforms a word into a cultivar. The seed sets the ingredients, then geometry, pigment, and aging shape the bloom. [Explore the Gradus identities](https://github.com/OstellaDesign#gradus-identities)
+**[ALCHYMISTA](https://github.com/OstellaDesign/OstellaDesign/blob/main/gradus/alchymista.md) · The Alchemist.** A word becomes a cultivar. The seed sets the ingredients, then geometry, pigment, and aging shape the bloom.
 
 ## About this project
 
-I’m a graphic designer by trade, building software for fun in my spare time. I vibe-coded this hobby project with AI assistance. I’m learning as I go, and constructive feedback and bug reports are welcome.
+I’m a graphic designer who builds software as a hobby with AI assistance. Try it on your own setup before relying on it for important work. Bug reports and constructive feedback are welcome.
 
-Made by OstellaDesign. The first-party code uses [GPL-3.0-or-later](LICENSE). [Third-party notices](third_party/index.md)
+Made by **OstellaDesign**. First-party code is available under [GPL-3.0-or-later](LICENSE). [Third-party notices](third_party/index.md)
