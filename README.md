@@ -1,4 +1,4 @@
-<a href="https://github.com/OstellaDesign/OstellaDesign/blob/main/gradus/alchymista.md"><img src="https://raw.githubusercontent.com/OstellaDesign/OstellaDesign/main/assets/gradus/alchymista.png" width="72" height="72" alt="ALCHYMISTA · The Alchemist" align="right"></a>
+<a href="https://github.com/OstellaDesign/OstellaDesign/blob/main/gradus/alchymista.md"><img src="assets/flower-alchemist.png" width="72" height="72" alt="Flower Alchemist app icon" align="right"></a>
 
 # FLOWER ALCHEMIST
 
