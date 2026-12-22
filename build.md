@@ -32,6 +32,16 @@ ctest --test-dir build/onefile --output-on-failure --no-tests=error
 
 The static build produces `build/onefile/flower.exe`. The EXTERNAL profile uses the included UI resources. The geometry test exercises flower generation from seed text across the genus set and runs without a display.
 
+## Windows CI checks
+
+GitHub Actions builds with x64 MSVC and the shared Qt 6.8.3 SDK with Qt SVG
+and Qt Image Formats, then runs every registered CTest test. The static
+Qt 6.12.1 procedure above covers the one-file release profile.
+
+To match CI locally, point `$qt` at the shared SDK, use `build/ci` throughout,
+set `-DFLOWER_STATIC=OFF` and omit `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`.
+Add `$qt/bin` to `PATH` before running `ctest`.
+
 ## Desktop fonts and testing
 
 The executable includes Inter, Cinzel Bold and JetBrains Mono Regular. Their SIL Open Font License notices are in [the font directory](sources/FERRUM/CORE/resources/fonts). The Windows icon is embedded in the executable. Keep `ARMISTICE_QA_HOOKS=OFF` for distribution. Local developers can enable it for automated captures and interaction tests.
